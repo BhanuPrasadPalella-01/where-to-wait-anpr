@@ -12,12 +12,16 @@ import os
 import sqlite3
 import threading
 import time
+from contextvars import ContextVar
 from pathlib import Path
 
 DEFAULT_PATH = Path(__file__).resolve().parents[1] / "data" / "control_room.db"
 DB_ENV = "WTW_DB"  # another database file for the dashboard server, or ":memory:" (the smoke tests use it)
 EXPIRY_DAYS = 28
 READ_RETENTION_S = 24 * 3600  # plate reads that matched nothing are kept for one day only
+# the officer logged in for the request being served (server/officers.py); audit entries made
+# meanwhile carry this name. Unset outside officer requests (clock loop, edge reads, no login).
+ACTOR: ContextVar[str | None] = ContextVar("audit_actor", default=None)
 
 
 def default_db_path() -> str | Path:
@@ -107,7 +111,8 @@ class Database:
             " notes, registered_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (plate, case_no.strip(), offence.strip(), colour.strip(), vehicle_type.strip(), make_model.strip(),
              int(max(1, min(5, severity))), officer.strip(), notes.strip(), now, now + expiry_days * 86400))
-        self.audit("register", f"{plate} added to hotlist (case {case_no}, {offence})", actor=officer, now=now)
+        self.audit("register", f"{plate} added to hotlist (case {case_no}, {offence})", actor=ACTOR.get() or officer,
+                   now=now)
         return self.vehicle(cur.lastrowid)
 
     def vehicle(self, vid: int) -> dict | None:
@@ -123,11 +128,12 @@ class Database:
         q = "SELECT * FROM vehicles" + ("" if include_inactive else " WHERE status = 'active'")
         return self._rows(q + " ORDER BY severity DESC, registered_at DESC")
 
-    def close_vehicle(self, vid: int, actor: str = "officer") -> None:
+    def close_vehicle(self, vid: int, actor: str | None = None) -> None:
         v = self.vehicle(vid)
         if v and v["status"] == "active":
             self._exec("UPDATE vehicles SET status = 'closed' WHERE id = ?", (vid,))
-            self.audit("close", f"{v['plate']} removed from hotlist (case {v['case_no']})", actor=actor)
+            self.audit("close", f"{v['plate']} removed from hotlist (case {v['case_no']})",
+                       actor=actor or ACTOR.get() or "officer")
 
     def expire(self, now: float | None = None) -> int:
         now = time.time() if now is None else now
@@ -220,10 +226,10 @@ class Database:
         return self.alert(aid)
 
     # ------------------------------------------------------------ audit log
-    def audit(self, kind: str, text: str, actor: str = "system", t_sim: float | None = None,
+    def audit(self, kind: str, text: str, actor: str | None = None, t_sim: float | None = None,
               now: float | None = None) -> None:
         self._exec("INSERT INTO audit (wall_time, t_sim, kind, text, actor) VALUES (?,?,?,?,?)",
-                   (time.time() if now is None else now, t_sim, kind, text, actor))
+                   (time.time() if now is None else now, t_sim, kind, text, actor or ACTOR.get() or "system"))
 
     def audit_log(self, limit: int = 100) -> list[dict]:
         return self._rows("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))

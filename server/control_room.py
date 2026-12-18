@@ -136,7 +136,7 @@ class ControlRoom:
                              f"{v['offence']}, severity {v['severity']}).")
         return v
 
-    def close_vehicle(self, vid: int, actor: str = "officer"):
+    def close_vehicle(self, vid: int, actor: str | None = None):
         v = self.db.vehicle(vid)
         self.db.close_vehicle(vid, actor)
         self._registry_t = 0.0
