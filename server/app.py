@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import time
@@ -29,7 +30,17 @@ from .search import DATA as SEARCH_DATA, SearchIndex
 
 STATIC = Path(__file__).parent / "static"
 log = logging.getLogger("uvicorn.error")
-app = FastAPI(title="Where to Wait — control room")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # the control-room clock (clock() below) runs while the server does and stops with it
+    task = asyncio.create_task(clock())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Where to Wait — control room", lifespan=lifespan)
 db = Database(default_db_path())  # registry, sightings, reads, routes, alerts, audit log
 room = ControlRoom(db=db, edge_key=load_key())  # set WTW_EDGE_KEY to require signed edge reads
 search = SearchIndex()  # Vehicle Search page over the four RoundaboutHD cameras
@@ -445,27 +456,25 @@ async def ws(sock: WebSocket):
         clients.discard(sock)
 
 
-@app.on_event("startup")
 async def clock():
-    async def loop():
-        tick = 0.25
-        while True:
-            await asyncio.sleep(tick)
-            try:
-                room.check_edges(time.time())
-                room.check_acks(time.time())
-                room.clock_rate = state["speed"] if state["running"] and room.case else 0.0
-                if state["running"] and room.case:
-                    room.step(tick * state["speed"])
-                if clients:
-                    snap = room.snapshot(state["show_truth"])
-                    snap["running"], snap["speed"] = state["running"], state["speed"]
-                    for c in list(clients):
-                        try:
-                            await c.send_json(snap)
-                        except Exception:
-                            clients.discard(c)
-            except Exception:
-                # one bad tick must not stop the clock: without this loop every dashboard freezes (black map)
-                log.exception("control-room tick failed")
-    asyncio.create_task(loop())
+    """Advance the control room 4 times a second and push a snapshot to every dashboard."""
+    tick = 0.25
+    while True:
+        await asyncio.sleep(tick)
+        try:
+            room.check_edges(time.time())
+            room.check_acks(time.time())
+            room.clock_rate = state["speed"] if state["running"] and room.case else 0.0
+            if state["running"] and room.case:
+                room.step(tick * state["speed"])
+            if clients:
+                snap = room.snapshot(state["show_truth"])
+                snap["running"], snap["speed"] = state["running"], state["speed"]
+                for c in list(clients):
+                    try:
+                        await c.send_json(snap)
+                    except Exception:
+                        clients.discard(c)
+        except Exception:
+            # one bad tick must not stop the clock: without this loop every dashboard freezes (black map)
+            log.exception("control-room tick failed")
