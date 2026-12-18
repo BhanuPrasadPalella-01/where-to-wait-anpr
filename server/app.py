@@ -131,6 +131,12 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/auth.js")
+def auth_js():
+    # officer login for the dashboard pages: asks for the token on the first 401 (server/officers.py)
+    return FileResponse(STATIC / "auth.js", media_type="text/javascript")
+
+
 @app.get("/search")
 def search_page():
     return FileResponse(STATIC / "search.html")
