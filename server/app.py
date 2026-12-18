@@ -3,6 +3,9 @@
 Run:  .venv/bin/python -m uvicorn server.app:app --port 8000
 Edge cameras post signed, numbered plate reads to POST /api/edge/read (server/messages.py);
 POST /api/sighting is an unsigned manual entry, refused when WTW_EDGE_KEY is set.
+With $WTW_OFFICERS set, the officer endpoints need a token (server/officers.py): reading the registry,
+alerts and audit log needs a viewer or officer, every change needs an officer. Edge, unit-phone, search
+and page endpoints stay open (edge reads are signed instead).
 The map is $WTW_GRAPH (else data/city_graph.json) and the store $WTW_DB (else data/control_room.db),
 so the whole app also runs on a synthetic graph with an in-memory store (tests/test_app_smoke.py).
 """
@@ -14,13 +17,14 @@ from pathlib import Path
 
 import time
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from .control_room import ControlRoom
-from .db import Database, default_db_path
+from .db import ACTOR, Database, default_db_path
 from .messages import KEY_ENV, TIME_HEADER, TIME_SIG_HEADER, load_key
+from .officers import Officer, Officers
 from .search import DATA as SEARCH_DATA, SearchIndex
 
 STATIC = Path(__file__).parent / "static"
@@ -29,8 +33,28 @@ app = FastAPI(title="Where to Wait — control room")
 db = Database(default_db_path())  # registry, sightings, reads, routes, alerts, audit log
 room = ControlRoom(db=db, edge_key=load_key())  # set WTW_EDGE_KEY to require signed edge reads
 search = SearchIndex()  # Vehicle Search page over the four RoundaboutHD cameras
+officers = Officers()  # set WTW_OFFICERS to require officer tokens (unset: the open tabletop demo)
 state = {"speed": 5.0, "running": False, "show_truth": True}
 clients: set[WebSocket] = set()
+
+
+def require(role: str):
+    """Dependency: the caller's token must name an officer with at least this role (401 / 403 otherwise).
+    Async on purpose: the audit actor it sets then carries into the endpoint's worker thread."""
+    async def check(authorization: str | None = Header(None)) -> Officer:
+        who = officers.identify(authorization)
+        if who is None:
+            raise HTTPException(401, "officer token required (Authorization: Bearer <token>)",
+                                headers={"WWW-Authenticate": "Bearer"})
+        if not officers.allows(who, role):
+            raise HTTPException(403, f"{who.name} is a {who.role}; this needs the {role} role")
+        if officers.enabled:
+            ACTOR.set(who.name)
+        return who
+    return check
+
+
+VIEWER, OFFICER = [Depends(require("viewer"))], [Depends(require("officer"))]
 
 
 class SightingIn(BaseModel):
@@ -177,7 +201,7 @@ def search_crop(cam: int, track: int):
     return Response(jpg, media_type="image/jpeg") if jpg else JSONResponse({"error": "no crop"}, status_code=404)
 
 
-@app.post("/api/demo/start")
+@app.post("/api/demo/start", dependencies=OFFICER)
 def demo_start(held_out: bool = False, seed: int | None = None):
     room.reset(seed)
     room.start_demo(held_out=held_out)
@@ -185,7 +209,7 @@ def demo_start(held_out: bool = False, seed: int | None = None):
     return {"ok": True, "seed": room.seed}
 
 
-@app.post("/api/case")
+@app.post("/api/case", dependencies=OFFICER)
 def open_live_case(c: CaseIn):
     """Live mode: the officer enters the wanted plate; only real camera reads drive the map."""
     if not (c.add and room.cases):
@@ -196,7 +220,7 @@ def open_live_case(c: CaseIn):
     return {"ok": True, "plate": room.case["plate"]}
 
 
-@app.post("/api/cases/{plate}/severity")
+@app.post("/api/cases/{plate}/severity", dependencies=OFFICER)
 def case_severity(plate: str, value: float):
     """Officer-set weight of one case in the shared plan (1 = minor ... 5 = violent)."""
     if not 0 < value <= 10:
@@ -204,12 +228,12 @@ def case_severity(plate: str, value: float):
     return {"ok": room.set_severity(plate, value)}
 
 
-@app.post("/api/cases/{plate}/focus")
+@app.post("/api/cases/{plate}/focus", dependencies=OFFICER)
 def case_focus(plate: str):
     return {"ok": room.focus(plate)}
 
 
-@app.post("/api/cases/{plate}/close")
+@app.post("/api/cases/{plate}/close", dependencies=OFFICER)
 def case_close(plate: str):
     return {"ok": room.close_case(plate)}
 
@@ -222,12 +246,12 @@ def hotlist():
 
 
 # ---------------------------------------------------------------- criminal / vehicle registration
-@app.get("/api/vehicles")
+@app.get("/api/vehicles", dependencies=VIEWER)
 def vehicles(all: bool = False):
     return db.vehicles(include_inactive=all)
 
 
-@app.post("/api/vehicles")
+@app.post("/api/vehicles", dependencies=OFFICER)
 def register_vehicle(v: VehicleIn):
     try:
         return room.register_vehicle(**(v.dict() if not hasattr(v, "model_dump") else v.model_dump()))
@@ -235,7 +259,7 @@ def register_vehicle(v: VehicleIn):
         return JSONResponse({"error": str(e)}, status_code=400)
 
 
-@app.post("/api/vehicles/{vid}/track")
+@app.post("/api/vehicles/{vid}/track", dependencies=OFFICER)
 def track_vehicle(vid: int, add: bool = False):
     """Open a live case for a registered vehicle: the cameras' reads now drive the map for it.
     add=true tracks it alongside the cases already open."""
@@ -250,13 +274,13 @@ def track_vehicle(vid: int, add: bool = False):
     return {"ok": True, "plate": v["plate"]}
 
 
-@app.post("/api/vehicles/{vid}/close")
+@app.post("/api/vehicles/{vid}/close", dependencies=OFFICER)
 def close_vehicle(vid: int):
     room.close_vehicle(vid)
     return {"ok": True}
 
 
-@app.get("/api/vehicles/{vid}/history")
+@app.get("/api/vehicles/{vid}/history", dependencies=VIEWER)
 def vehicle_history(vid: int):
     """Stored travel history: every sighting and every reconstructed route segment for this vehicle."""
     return {"vehicle": db.vehicle(vid), "sightings": db.sightings(vid), "routes": db.routes(vid)}
@@ -270,7 +294,7 @@ def history_thumb(sid: int):
 
 
 # ---------------------------------------------------------------- police alerts
-@app.get("/api/alerts")
+@app.get("/api/alerts", dependencies=VIEWER)
 def alerts(recipient: str | None = None):
     return db.alerts(recipient)
 
@@ -295,7 +319,7 @@ def unit_page(name: str):
     return FileResponse(STATIC / "unit.html")
 
 
-@app.get("/api/audit")
+@app.get("/api/audit", dependencies=VIEWER)
 def audit(limit: int = 100):
     return db.audit_log(limit)
 
@@ -349,36 +373,36 @@ def thumb(kind: str, idx: int):
     return Response(status_code=404)
 
 
-@app.post("/api/demo/pause")
+@app.post("/api/demo/pause", dependencies=OFFICER)
 def demo_pause():
     state["running"] = not state["running"]
     return {"running": state["running"]}
 
 
-@app.post("/api/demo/clone")
+@app.post("/api/demo/clone", dependencies=OFFICER)
 def demo_clone():
     return room.inject_clone() or {"ok": False}
 
 
-@app.post("/api/approve")
+@app.post("/api/approve", dependencies=OFFICER)
 def approve():
     room.approve()
     return {"ok": True}
 
 
-@app.post("/api/reject")
+@app.post("/api/reject", dependencies=OFFICER)
 def reject():
     room.reject()
     return {"ok": True}
 
 
-@app.post("/api/camera/{node}/{status}")
+@app.post("/api/camera/{node}/{status}", dependencies=OFFICER)
 def camera(node: int, status: str):
     room.set_camera(node, status == "online")
     return {"ok": True}
 
 
-@app.post("/api/camera/random_offline")
+@app.post("/api/camera/random_offline", dependencies=OFFICER)
 def camera_random_offline():
     live = [c for c, cam in room.cameras.items() if cam.live]
     if not live:
@@ -394,14 +418,14 @@ def camera_random_offline():
     return {"ok": True, "node": node}
 
 
-@app.post("/api/sighting")
+@app.post("/api/sighting", dependencies=OFFICER)
 def sighting(s: SightingIn):
     if room.edge_key is not None:  # this manual endpoint is unsigned; with a key only edge reads count
         return JSONResponse({"error": f"{KEY_ENV} is set: send signed reads to /api/edge/read"}, status_code=403)
     return room.add_sighting(s.camera, s.t, s.plate, s.score, source="edge camera")
 
 
-@app.post("/api/settings")
+@app.post("/api/settings", dependencies=OFFICER)
 def settings(s: Settings):
     if s.speed is not None:
         state["speed"] = max(0.5, min(30.0, s.speed))
