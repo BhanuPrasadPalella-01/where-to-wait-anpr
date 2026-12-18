@@ -72,3 +72,27 @@ Mark an item `[x]` when it is done and add the date.
 - [x] (2026-11-17) **End-to-end smoke test in CI** — FastAPI `TestClient` test on the synthetic graph: open a case, send
       signed sightings, approve a plan, query the `/search` endpoints. Runs in the existing graph-free
       GitHub Actions job (no model or map downloads).
+
+## Security
+- [x] (2026-12-18) **Officer login and roles** — the officer endpoints in `server/app.py` (approve / reject, open and close
+      cases, severity, registry, camera on/off, audit log) accept any caller; only edge reads are signed. Add
+      per-officer tokens (`$WTW_OFFICERS`, read-only viewer vs. officer), record the officer's name in every
+      audit entry, keep the tabletop demo working with no tokens set. Tests for refused and allowed calls in
+      the smoke-test style; README update. Also drop the deprecated `on_event` startup hook for a lifespan
+      handler and fix the stale "Next" line in the README status.
+
+## Experiments (continued)
+- [ ] **Severity weights under unit scarcity** — `reports/RESULTS.md` §10 found no gain from severity weights
+      with 4 units and far-apart crimes. Add `planner.multi_sim` options for the unit count and the distance
+      between the two crimes; run 1–3 units with nearby crimes (paired seeds, runs under ~15 min each);
+      record the table and McNemar tests in §10 whatever the result, and update "Still to do".
+- [ ] **Confidence intervals on the headline results** — one script that reads the saved `.jsonl` episode
+      logs and adds Wilson 95% intervals and paired tests to the tables in `reports/RESULTS.md` §6–10 and the
+      README headline; no new simulations. Tests for the interval and McNemar code on small known cases.
+- [ ] **SUMO replication, larger** — the §9 pilot has 20 chases per cell. Make `scripts/sumo_pilot.py`
+      resumable (append to the `.jsonl`, skip finished seeds) so the run grows towards ~200 chases per cell
+      in chunks under the 15-minute limit; report the running table with intervals at each step.
+- [ ] **Traffic-aware unit travel times** — SUMO shows units slowed by traffic the planner does not model.
+      Add a congestion factor (per road class, or fitted from the SUMO pilot) to unit arrival times in the
+      planner; compare interception with and without it in the own simulator and the SUMO pilot; results
+      note in `reports/RESULTS.md`.

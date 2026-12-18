@@ -41,7 +41,7 @@ planner/   roadgraph.py   OSM road graph, own Dijkstra (binary heap) and Yen's K
            sumo_graph.py  planner graph from a SUMO network
            sumo_sim.py    SUMO/TraCI replication with real traffic (pilot: reports/RESULTS.md section 9)
 server/    control_room.py (open cases, gate, belief, shared plan, officer approval, alerts, late-sighting replay),
-           messages.py (signed, numbered edge messages), clocks.py (camera clock offset from heartbeats), db.py (SQLite store), app.py (FastAPI + WebSocket), static/index.html (Leaflet dashboard), static/unit.html (patrol phone)
+           messages.py (signed, numbered edge messages), officers.py (officer tokens and roles), clocks.py (camera clock offset from heartbeats), db.py (SQLite store), app.py (FastAPI + WebSocket), static/index.html (Leaflet dashboard), static/unit.html (patrol phone)
 edge/      camera_node.py (webcam / phone / video -> YOLO26n -> ByteTrack -> OCR vote -> hotlist -> control room),
            attributes.py (colour / type check), plate_length.py (reads cut at the OCR's 10 slots)
 scripts/   prepare_data.py, train_plate_detector.py, eval_ocr_baseline.py, indian_plate_format.py,
@@ -254,6 +254,28 @@ bad signature is ignored (the frame still counts as a sign of life); a node that
 used uncorrected, and a capture time that is still in the future is clamped to "now". The estimate is
 high by the fastest heartbeat's travel time — milliseconds on a LAN.
 
+### Officer login
+
+Edge reads are signed, but by default anyone who can reach the server can also approve a plan, close a
+case or switch a camera off. Set `WTW_OFFICERS` to give each officer a token and a role
+(`server/officers.py`):
+
+```bash
+WTW_OFFICERS="SI Rao:officer:$(openssl rand -hex 16),Front desk:viewer:$(openssl rand -hex 16)" \
+  .venv/bin/python -m uvicorn server.app:app --host 0.0.0.0 --port 8000
+```
+
+A **viewer** may read the registry, the alerts and the audit log. An **officer** may also approve or reject
+plans, open and close cases, set severity, register and close vehicles, switch cameras and drive the demo.
+Calls carry `Authorization: Bearer <token>`; a missing or unknown token gets HTTP 401 and a viewer pressing
+an officer button gets 403. The dashboard asks for the token the first time a call is refused and keeps it
+in that browser (`server/static/auth.js`). Every audit entry made while serving a call is stored under the
+logged-in officer's name, so the log shows who approved each plan. The vehicle's "officer in charge" field
+is kept as typed. With `WTW_OFFICERS` unset nothing is refused and the tabletop demo works as before.
+Left open on purpose: the edge endpoints (signed with `WTW_EDGE_KEY` instead), the unit phone page and
+its alert acknowledgement, the plate thumbnails, the Vehicle Search pages and the dashboard's WebSocket
+feed. A real deployment also needs HTTPS, or the tokens travel in clear text.
+
 Perception: `scripts/prepare_data.py` downloads the public datasets; `scripts/read_plates.py <images>`
 runs detector + OCR end to end with the weights in `weights/final/`.
 
@@ -279,7 +301,9 @@ runs detector + OCR end to end with the weights in `weights/final/`.
 * Done: 11-character plates — truncation check, fallback read of the plate's right half, prefix match.
 * Done: OCR error analysis (error types, confusion pairs) and label audit on the held-out crops.
 * Done: clock-skew handling — per-camera clock offset from signed heartbeats, capture times corrected.
-* Next: see [`ROADMAP.md`](ROADMAP.md) — end-to-end smoke test in CI.
+* Done: end-to-end smoke test of the HTTP API on the synthetic grid, in CI.
+* Done: officer login — per-officer tokens with viewer / officer roles, officer names in the audit log.
+* Next: see [`ROADMAP.md`](ROADMAP.md) — severity weights when units are scarce.
 
 ## Data and ethics
 
