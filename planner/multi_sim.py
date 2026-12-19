@@ -14,9 +14,14 @@ Methods
   split      units divided between the cases up front; each case planned with its own units only
 
 Score: severity-weighted catch = sum(severity of caught cases) / sum(severity).
+
+Scarcity options (ROADMAP "severity weights under unit scarcity"): k sets the number of units, and
+max_sep_m draws crime B among the central junctions within that straight-line distance of crime A, so the
+two suspects compete for the same units. max_sep_m=None keeps the original draw (any central junction).
 """
 from __future__ import annotations
 
+import math
 import random
 import time
 
@@ -34,8 +39,23 @@ STAGGER = 120.0   # second crime this long after the first (s): units are alread
 SEVERE = 3.0
 
 
+def metres(g, u: int, v: int) -> float:
+    """Straight-line distance between two junctions (equirectangular, fine at city scale)."""
+    (lon0, lat0), (lon1, lat1) = g.xy[u], g.xy[v]
+    return math.hypot((lon1 - lon0) * 111320 * math.cos(math.radians((lat0 + lat1) / 2)), (lat1 - lat0) * 110540)
+
+
+def second_crime_sites(W, first: int, max_sep_m: float | None) -> list[int]:
+    """Central junctions crime B may happen at; within max_sep_m of crime A (nearest one if none is)."""
+    if max_sep_m is None:
+        return W.central
+    others = [u for u in W.central if u != first]
+    near = [u for u in others if metres(W.g, first, u) <= max_sep_m]
+    return near or [min(others, key=lambda u: metres(W.g, first, u))]
+
+
 def run_multi_episode(seed: int, coverage: float, method: str, k: int = 4, held_out: bool = False,
-                      W=None) -> dict:
+                      W=None, max_sep_m: float | None = None) -> dict:
     W = W or world()
     g = W.g
     rng = random.Random(seed)            # scenario randomness: identical across methods for one seed
@@ -43,7 +63,7 @@ def run_multi_episode(seed: int, coverage: float, method: str, k: int = 4, held_
     severe = rng.randrange(2)
     cases = {}
     for c, t0 in ((0, 0.0), (1, STAGGER)):
-        incident = rng.choice(W.central)
+        incident = rng.choice(W.central if c == 0 else second_crime_sites(W, cases[0]["incident"], max_sep_m))
         model = BACKSTREET if held_out else rng.choice(PLANNER_MODELS)
         route = W.sampler.sample(model, incident, t0, rng, HORIZON)
         first_t: dict[int, float] = {}
@@ -130,6 +150,7 @@ def run_multi_episode(seed: int, coverage: float, method: str, k: int = 4, held_
     caught = [cases[c]["caught"] < INF for c in (0, 1)]
     sev = [cases[c]["severity"] for c in (0, 1)]
     return {"seed": seed, "coverage": coverage, "method": method, "k": k, "held_out": held_out,
+            "max_sep_m": max_sep_m, "sep_m": round(metres(g, cases[0]["incident"], cases[1]["incident"])),
             "severe": severe, "caught": caught, "caught_severe": caught[severe], "caught_minor": caught[1 - severe],
             "score": sum(s for s, c in zip(sev, caught) if c) / sum(sev), "pulls": pulls, "handoffs": handoffs,
             "moves": sum(x.moves for x in units.values()),
@@ -168,10 +189,12 @@ if __name__ == "__main__":
     ap.add_argument("--k", type=int, default=4)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--seed0", type=int, default=40000)
+    ap.add_argument("--max-sep", type=float, default=None,
+                    help="crime B within this many metres of crime A (default: any central junction)")
     add_map_args(ap)
     a = ap.parse_args()
     use_map(a)
-    jobs = [(s, a.coverage, m, a.k, s % 2 == 1) for s in range(a.seed0, a.seed0 + a.runs) for m in a.methods.split(",")]
+    jobs = [(s, a.coverage, m, a.k, s % 2 == 1, None, a.max_sep) for s in range(a.seed0, a.seed0 + a.runs) for m in a.methods.split(",")]
     t0 = time.time()
     with Pool(a.workers) as pool:
         rows = list(pool.imap_unordered(_job, jobs, chunksize=2))
