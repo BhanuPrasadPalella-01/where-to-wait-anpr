@@ -132,6 +132,7 @@ python3 -m venv .venv
 .venv/bin/python -m planner.simulate --name demo --coverages 0.1,0.3 --runs 50
 .venv/bin/python scripts/plot_results.py demo
 .venv/bin/python -m planner.multi_sim --name multi_suspect --runs 200   # two suspects, 5 methods
+.venv/bin/python -m planner.multi_sim --name multi_scarce_k1_near --k 1 --max-sep 800 --methods weighted,equal --runs 200
 .venv/bin/python scripts/multi_suspect_table.py reports/multi_suspect.jsonl
 ```
 
@@ -303,7 +304,8 @@ runs detector + OCR end to end with the weights in `weights/final/`.
 * Done: clock-skew handling — per-camera clock offset from signed heartbeats, capture times corrected.
 * Done: end-to-end smoke test of the HTTP API on the synthetic grid, in CI.
 * Done: officer login — per-officer tokens with viewer / officer roles, officer names in the audit log.
-* Next: see [`ROADMAP.md`](ROADMAP.md) — severity weights when units are scarce.
+* Done: severity weights under unit scarcity (1–3 units, crimes within 800 m) — no measurable gain; RESULTS §10a.
+* Next: see [`ROADMAP.md`](ROADMAP.md) — confidence intervals on the headline results.
 
 ## Data and ethics
 

@@ -82,7 +82,7 @@ Mark an item `[x]` when it is done and add the date.
       handler and fix the stale "Next" line in the README status.
 
 ## Experiments (continued)
-- [ ] **Severity weights under unit scarcity** — `reports/RESULTS.md` §10 found no gain from severity weights
+- [x] (2026-12-19) **Severity weights under unit scarcity** — `reports/RESULTS.md` §10 found no gain from severity weights
       with 4 units and far-apart crimes. Add `planner.multi_sim` options for the unit count and the distance
       between the two crimes; run 1–3 units with nearby crimes (paired seeds, runs under ~15 min each);
       record the table and McNemar tests in §10 whatever the result, and update "Still to do".
