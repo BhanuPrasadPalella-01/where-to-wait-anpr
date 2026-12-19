@@ -310,6 +310,38 @@ re-used for the other.
   sets it and it costs nothing; a scenario with fewer units or closer crimes is needed to test it.
 * Planning two cases at once costs ~200 ms per plan, the same order as one case.
 
+### 10a. Severity weights under unit scarcity (crimes within 800 m, 200 paired scenarios per row, 19 Dec 2026)
+
+The test the bullet above asked for. Crime B is drawn among the central junctions within 800 m (straight
+line) of crime A, and the fleet is cut to 1–3 units; 4 units is the control. Same seeds as above
+(40,000+), so crime A, the cameras and the drivers match the far-apart run. Run with
+`python -m planner.multi_sim --name multi_scarce_k1_near --k 1 --max-sep 800 --methods weighted,equal --runs 200`
+(and `--k 2/3/4`); table from
+`scripts/multi_suspect_table.py reports/multi_scarce_k{1,2,3,4}_near.jsonl reports/multi_suspect.jsonl`.
+Each row compares severity-weighted against equal weights on the same 200 seeds.
+
+| Units | Crimes within | Median distance | Severe caught: weighted / equal | Minor caught: weighted / equal | Weighted catch: weighted / equal | Severe, paired W / L | McNemar p |
+|---|---|---|---|---|---|---|---|
+| 1 | 800 m | 529 m | 22.5% / 22.0% | 12.5% / 13.5% | 0.200 / 0.199 | 1 / 0 | 1 |
+| 2 | 800 m | 529 m | 32.0% / 32.0% | 24.0% / 25.5% | 0.300 / 0.304 | 2 / 2 | 1 |
+| 3 | 800 m | 529 m | 41.5% / 42.5% | 33.5% / 34.0% | 0.395 / 0.404 | 1 / 3 | 0.62 |
+| 4 | 800 m | 529 m | 48.0% / 46.5% | 41.5% / 41.5% | 0.464 / 0.453 | 5 / 2 | 0.45 |
+| 4 | anywhere | (section 10) | 44.5% / 47.0% | 37.5% / 39.5% | 0.427 / 0.451 | 3 / 8 | 0.23 |
+
+* **Severity weights still make no measurable difference.** With 1, 2 or 3 units and nearby crimes the
+  severe suspect is caught equally often under both weightings; no row comes near significance.
+* **The weights change plans, not outcomes.** The two weightings send units differently (different moves,
+  hand-offs or catches) in 51, 96, 133 and 156 of the 200 scenarios for 1–4 units, but the pair of catch
+  outcomes differs in only 2, 8, 9 and 11. Whether a suspect is caught depends mostly on whether any unit
+  can reach its likely route in time; a unit moved for the severe case often could not have caught the
+  minor one either, and the reverse.
+* **Timing limits the weight.** Crime B is reported 120 s after crime A, when the units are already
+  committed to A; a unit stays on A while it covers ≥ 5% of A's belief (useful locks), and a waiting
+  unit only moves for 3× the weight (commitment). The weight only decides where *free* units go.
+* Fewer units lower both catch rates as in section 8 (severe suspect 22% with 1 unit, 48% with 4).
+  Close crimes did not hurt the 4-unit fleet (48.0% vs 44.5% far apart, different second crimes, so not
+  paired). The weight stays as an officer control; this simulator gives no evidence that it helps.
+
 ## Design changes found by the experiments (vs the review PDF)
 
 1. Sightings must **condition** the particle belief (keep particles consistent with the camera and
@@ -322,8 +354,8 @@ re-used for the other.
 
 ## Still to do
 
-Full-size SUMO replication (200 chases per cell, all coverages; pilot in section 9); severity weights under unit
-scarcity (section 10); dashboard + tabletop demo;
+Full-size SUMO replication (200 chases per cell, all coverages; pilot in section 9); confidence intervals on
+the headline tables; traffic-aware unit travel times; dashboard + tabletop demo;
 Indian detector fine-tuning on own photos; your own city's map.
 
 ---
