@@ -215,18 +215,23 @@ cameras at a share of junctions read the plate with recall 0.9, 2–10 s delay; 
 random junctions, 60 s dispatch delay; intercept = a unit already waiting ≥ 30 s at a junction when
 the suspect reaches it. In half the runs the suspect drives a **back-streets model the planner does
 not have**. Methods were tuned on seeds 0–99; **all numbers below are on unseen seeds 10,000+**,
-200 chases per point. Plot: `reports/final_coverage.png`.
+200 chases per point. Plot: `reports/final_coverage.png`. Brackets: 95% Wilson interval in percent;
+last column: Proposed vs B2 on the same 200 seeds (wins / losses, exact McNemar p). All intervals and paired
+tests in sections 6–10 come from `scripts/result_intervals.py` (full table: `reports/intervals.md`).
 
-| Cameras | B0 chase | B1 checkpoints | B2 plan once | **Proposed** | + 30 s timer |
-|---|---|---|---|---|---|
-| 10% | 0% | 6.0% | 34.5% | **42.5%** | 39.5% |
-| 20% | 0% | 5.0% | 37.5% | **47.5%** | 47.0% |
-| 30% | 0% | 4.5% | 41.0% | **49.0%** | 45.5% |
-| 40% | 0% | 6.5% | 39.5% | **45.0%** | 44.5% |
-| 60% | 0% | 6.0% | 39.0% | **55.0%** | 50.0% |
+| Cameras | B0 chase | B1 checkpoints | B2 plan once | **Proposed** | + 30 s timer | Proposed vs B2 |
+|---|---|---|---|---|---|---|
+| 10% | 0% (0–2) | 6.0% (3–10) | 34.5% (28–41) | **42.5% (36–49)** | 39.5% (33–46) | 22 / 6, p = 0.004 |
+| 20% | 0% (0–2) | 5.0% (3–9) | 37.5% (31–44) | **47.5% (41–54)** | 47.0% (40–54) | 31 / 11, p = 0.003 |
+| 30% | 0% (0–2) | 4.5% (2–8) | 41.0% (34–48) | **49.0% (42–56)** | 45.5% (39–52) | 28 / 12, p = 0.017 |
+| 40% | 0% (0–2) | 6.5% (4–11) | 39.5% (33–46) | **45.0% (38–52)** | 44.5% (38–51) | 22 / 11, p = 0.08 |
+| 60% | 0% (0–2) | 6.0% (3–10) | 39.0% (33–46) | **55.0% (48–62)** | 50.0% (43–57) | 37 / 5, p = 4e-7 |
 
-* Proposed vs B2, paired over 1,000 chases: 140 wins / 45 losses, **+9.5 points, McNemar p = 1.5e-12**.
-* Against the driver model the planner did not assume: 40.0% vs 34.4% (B2) — the gain holds.
+* Proposed vs B2, paired over 1,000 chases: 140 wins / 45 losses, **+9.5 points, McNemar p = 1.5e-12**
+  (47.8%, 95% CI 44.7–50.9%, vs 38.3%, 35.3–41.4%). The gap is significant at four of the five coverages
+  on its own; at 40% it is 22 / 11, p = 0.08.
+* Against the driver model the planner did not assume: 40.0% (35.8–44.4%) vs 34.4% (30.4–38.7%) for B2,
+  47 / 19 paired, p = 0.0008 — the gain holds.
 * Re-planning on each sighting beats the review's 30 s timer re-plan (61 / 36, p = 0.014): the timer
   made units abandon good positions (thrashing). **Correction to the review's design.**
 * Negative evidence (unseen camera passes) gave **no measurable gain** (45 / 41, p = 0.75). Do not
@@ -239,25 +244,26 @@ A second car with the same plate is seen at a far camera mid-chase.
 
 | | Clone fooled the belief | Interception |
 |---|---|---|
-| Without feasibility gate | 93.5% | 36.0% |
-| **With gate** | **6.0%** | **46.5%** |
+| Without feasibility gate | 93.5% (89–96) | 36.0% (30–43) |
+| **With gate** | **6.0% (3–10)** | **46.5% (40–53)** |
 
-Paired: 25 wins / 4 losses, p = 1e-4. The remaining 6% are clones that *were* physically reachable
+Paired interception: 25 wins / 4 losses, p = 1e-4 (clone fooled the belief: 175 / 0). The remaining 6% are clones that *were* physically reachable
 from the last real sighting (sightings sparse) — no travel-time test can catch those; the colour/type
 check and the officer are the backstop.
 
 ## 8. Number of police units (30% cameras, 200 chases each, seeds 30,000+)
 
-| Units | B1 checkpoints | B2 plan once | **Proposed** |
-|---|---|---|---|
-| 1 | 2.0% | 16.0% | **22.5%** |
-| 2 | 3.0% | 25.0% | **35.0%** |
-| 4 | 7.0% | 43.0% | **51.0%** |
-| 6 | 8.0% | 50.0% | **57.5%** |
-| 8 | 10.5% | 57.0% | **67.0%** |
+| Units | B1 checkpoints | B2 plan once | **Proposed** | Proposed vs B2 |
+|---|---|---|---|---|
+| 1 | 2.0% (1–5) | 16.0% (12–22) | **22.5% (17–29)** | 18 / 5, p = 0.011 |
+| 2 | 3.0% (1–6) | 25.0% (20–31) | **35.0% (29–42)** | 27 / 7, p = 0.0008 |
+| 4 | 7.0% (4–11) | 43.0% (36–50) | **51.0% (44–58)** | 28 / 12, p = 0.017 |
+| 6 | 8.0% (5–13) | 50.0% (43–57) | **57.5% (51–64)** | 24 / 9, p = 0.014 |
+| 8 | 10.5% (7–16) | 57.0% (50–64) | **67.0% (60–73)** | 31 / 11, p = 0.003 |
 
-Proposed leads at every fleet size (+6.5 to +10 points); the planner never assigns two units to one
-junction by construction.
+Proposed leads at every fleet size (+6.5 to +10 points), significantly at each one when paired with B2 on
+the same seeds; the 200-chase intervals of neighbouring rows overlap, so the paired test is the one to
+quote. The planner never assigns two units to one junction by construction.
 
 ## 9. SUMO replication pilot (30% cameras, 4 units, 20 chases per cell, seeds 10,000+)
 
@@ -279,7 +285,8 @@ knows only free-flow times; SUMO adds signals, queues and congestion. Run with
 * The ordering matches the own simulator (Proposed > B2 > B1 > B0), at lower rates than section 6
   (49% at 30% cameras): units are slowed by real traffic the planner does not model.
 * 20 chases per cell gives wide intervals (Proposed normal: 18–57%), so this is a pilot, not a
-  result: the gap to B2 is not significant yet. The full replication needs ~200 chases per cell.
+  result: the gap to B2 is not significant yet (paired on the same seeds: 4 / 0, p = 0.12 at normal
+  demand; 3 / 2, p = 1 at peak). The full replication needs ~200 chases per cell.
 
 ## 10. Two suspects at once (30% cameras, 4 units, 200 paired scenarios, seeds 40,000+)
 
@@ -293,11 +300,11 @@ re-used for the other.
 
 | Method | Severe caught | Minor caught | Severity-weighted catch | Pulls / ep | Hand-offs / ep | Plan ms |
 |---|---|---|---|---|---|---|
-| **Severity-weighted, useful locks** | 44.5% | 37.5% | 0.427 | 0.00 | 2.51 | 202 |
-| Equal weights, useful locks | 47.0% | 39.5% | 0.451 | 0.00 | 2.98 | 202 |
-| Severity-weighted, hard locks | 34.0% | 32.0% | 0.335 | 0.00 | 0.00 | 189 |
-| Severity-weighted, no lock | 45.5% | 42.0% | 0.446 | 1.20 | 2.08 | 218 |
-| Units split per case | 34.0% | 31.5% | 0.334 | 0.00 | 0.00 | 190 |
+| **Severity-weighted, useful locks** | 44.5% (38–51) | 37.5% (31–44) | 0.427 | 0.00 | 2.51 | 202 |
+| Equal weights, useful locks | 47.0% (40–54) | 39.5% (33–46) | 0.451 | 0.00 | 2.98 | 202 |
+| Severity-weighted, hard locks | 34.0% (28–41) | 32.0% (26–39) | 0.335 | 0.00 | 0.00 | 189 |
+| Severity-weighted, no lock | 45.5% (39–52) | 42.0% (35–49) | 0.446 | 1.20 | 2.08 | 218 |
+| Units split per case | 34.0% (28–41) | 31.5% (25–38) | 0.334 | 0.00 | 0.00 | 190 |
 
 * **Locks must release.** Keeping a unit on its case until the case ends (hard locks) or splitting the
   fleet up front both lose about 10 points on the severe suspect (25 wins / 4 losses and 30 / 9 paired,
@@ -322,11 +329,11 @@ Each row compares severity-weighted against equal weights on the same 200 seeds.
 
 | Units | Crimes within | Median distance | Severe caught: weighted / equal | Minor caught: weighted / equal | Weighted catch: weighted / equal | Severe, paired W / L | McNemar p |
 |---|---|---|---|---|---|---|---|
-| 1 | 800 m | 529 m | 22.5% / 22.0% | 12.5% / 13.5% | 0.200 / 0.199 | 1 / 0 | 1 |
-| 2 | 800 m | 529 m | 32.0% / 32.0% | 24.0% / 25.5% | 0.300 / 0.304 | 2 / 2 | 1 |
-| 3 | 800 m | 529 m | 41.5% / 42.5% | 33.5% / 34.0% | 0.395 / 0.404 | 1 / 3 | 0.62 |
-| 4 | 800 m | 529 m | 48.0% / 46.5% | 41.5% / 41.5% | 0.464 / 0.453 | 5 / 2 | 0.45 |
-| 4 | anywhere | (section 10) | 44.5% / 47.0% | 37.5% / 39.5% | 0.427 / 0.451 | 3 / 8 | 0.23 |
+| 1 | 800 m | 529 m | 22.5% (17–29) / 22.0% (17–28) | 12.5% / 13.5% | 0.200 / 0.199 | 1 / 0 | 1 |
+| 2 | 800 m | 529 m | 32.0% (26–39) / 32.0% (26–39) | 24.0% / 25.5% | 0.300 / 0.304 | 2 / 2 | 1 |
+| 3 | 800 m | 529 m | 41.5% (35–48) / 42.5% (36–49) | 33.5% / 34.0% | 0.395 / 0.404 | 1 / 3 | 0.62 |
+| 4 | 800 m | 529 m | 48.0% (41–55) / 46.5% (40–53) | 41.5% / 41.5% | 0.464 / 0.453 | 5 / 2 | 0.45 |
+| 4 | anywhere | (section 10) | 44.5% (38–51) / 47.0% (40–54) | 37.5% / 39.5% | 0.427 / 0.451 | 3 / 8 | 0.23 |
 
 * **Severity weights still make no measurable difference.** With 1, 2 or 3 units and nearby crimes the
   severe suspect is caught equally often under both weightings; no row comes near significance.
@@ -354,8 +361,8 @@ Each row compares severity-weighted against equal weights on the same 200 seeds.
 
 ## Still to do
 
-Full-size SUMO replication (200 chases per cell, all coverages; pilot in section 9); confidence intervals on
-the headline tables; traffic-aware unit travel times; dashboard + tabletop demo;
+Full-size SUMO replication (200 chases per cell, all coverages; pilot in section 9); traffic-aware unit
+travel times; dashboard + tabletop demo;
 Indian detector fine-tuning on own photos; your own city's map.
 
 ---
