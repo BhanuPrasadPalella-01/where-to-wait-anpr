@@ -16,9 +16,9 @@ greedy coverage planner. An officer confirms every step; nothing here issues sto
 
 | | Result |
 |---|---|
-| Interception, proposed vs plan-once baseline (1,000 paired simulated chases, unseen seeds) | **+9.5 points**, 140 wins / 45 losses, McNemar p = 1.5e-12 |
-| Against a fugitive model the planner did not assume | 40.0% vs 34.4% |
-| Cloned plate injected mid-chase | belief fooled 93.5% → **6%** with the feasibility gate |
+| Interception, proposed vs plan-once baseline (1,000 paired simulated chases, unseen seeds) | **+9.5 points**: 47.8% (95% CI 44.7–50.9%) vs 38.3% (35.3–41.4%), 140 wins / 45 losses, McNemar p = 1.5e-12 |
+| Against a fugitive model the planner did not assume | 40.0% (35.8–44.4%) vs 34.4% (30.4–38.7%), 47 / 19 paired, p = 0.0008 |
+| Cloned plate injected mid-chase | belief fooled 93.5% (89–96%) → **6%** (3–10%) with the feasibility gate |
 | Greedy planner vs brute-force optimum | ≥ 0.959 (theory: ≥ 0.5), ~5 ms per plan |
 | Own Dijkstra / Yen vs NetworkX | identical on 1,000 / 30 random pairs |
 | Plate OCR on held-out Indian plates | 44.2% → **75.7%** exact after fine-tuning |
@@ -305,7 +305,9 @@ runs detector + OCR end to end with the weights in `weights/final/`.
 * Done: end-to-end smoke test of the HTTP API on the synthetic grid, in CI.
 * Done: officer login — per-officer tokens with viewer / officer roles, officer names in the audit log.
 * Done: severity weights under unit scarcity (1–3 units, crimes within 800 m) — no measurable gain; RESULTS §10a.
-* Next: see [`ROADMAP.md`](ROADMAP.md) — confidence intervals on the headline results.
+* Done: 95% Wilson intervals and paired McNemar tests on the planner tables (RESULTS §6–10), from the
+  saved episode logs by `scripts/result_intervals.py`; full table in `reports/intervals.md`.
+* Next: see [`ROADMAP.md`](ROADMAP.md) — a larger, resumable SUMO replication.
 
 ## Data and ethics
 

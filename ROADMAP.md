@@ -86,7 +86,7 @@ Mark an item `[x]` when it is done and add the date.
       with 4 units and far-apart crimes. Add `planner.multi_sim` options for the unit count and the distance
       between the two crimes; run 1–3 units with nearby crimes (paired seeds, runs under ~15 min each);
       record the table and McNemar tests in §10 whatever the result, and update "Still to do".
-- [ ] **Confidence intervals on the headline results** — one script that reads the saved `.jsonl` episode
+- [x] (2026-12-20) **Confidence intervals on the headline results** — one script that reads the saved `.jsonl` episode
       logs and adds Wilson 95% intervals and paired tests to the tables in `reports/RESULTS.md` §6–10 and the
       README headline; no new simulations. Tests for the interval and McNemar code on small known cases.
 - [ ] **SUMO replication, larger** — the §9 pilot has 20 chases per cell. Make `scripts/sumo_pilot.py`
