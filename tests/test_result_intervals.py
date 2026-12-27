@@ -1,7 +1,7 @@
 """Wilson intervals, McNemar tests and pairing in scripts/result_intervals.py, on small known cases."""
 import pytest
 
-from scripts.result_intervals import index, main, mcnemar, paired, rate, versus, wilson
+from scripts.result_intervals import index, load, main, mcnemar, paired, rate, versus, wilson
 
 
 def test_wilson_known_values():
@@ -48,6 +48,11 @@ def test_report_reproduces_the_saved_results():
     md = main()
     assert "140 / 45, p = 1.5e-12" in md                        # proposed vs B2, section 6
     assert "200/500 = 40.0%" in md and "172/500 = 34.4%" in md   # held-out driver
-    assert "7/20 = 35.0% (18.1%–56.7%)" in md                    # SUMO pilot, proposed, normal demand
     for heading in ("## 6.", "## 7.", "## 8.", "## 9.", "## 10.", "### 10a."):
         assert heading in md
+
+
+def test_growing_the_sumo_log_keeps_the_pilot_chases():
+    # scripts/sumo_pilot.py appends to this log; its first 20 seeds must stay the published pilot
+    pilot = [r for r in load("sumo_pilot") if r["seed"] < 10020 and r["demand"] == "normal"]
+    assert rate([r for r in pilot if r["method"] == "proposed"]) == "7/20 = 35.0% (18.1%–56.7%)"
