@@ -110,10 +110,10 @@ def units_section() -> str:
 
 
 def sumo_section() -> str:
-    """Section 9: SUMO pilot by traffic demand; failed episodes (rows with "error") are left out."""
+    """Section 9: SUMO replication by traffic demand; failed episodes (rows with "error") are left out."""
     rows = [r for r in load("sumo_pilot") if "error" not in r]
     methods = ("b0_chase", "b1_static", "b2_once", "proposed")
-    out = ["## 9. SUMO replication pilot (`sumo_pilot.jsonl`)", "",
+    out = ["## 9. SUMO replication (`sumo_pilot.jsonl`)", "",
            "| Demand | " + " | ".join(NAMES[m] for m in methods) + " | Proposed vs B2, W / L, p |",
            "|---|" + "---|" * (len(methods) + 1)]
     for d in sorted({r["demand"] for r in rows}):

@@ -265,28 +265,33 @@ Proposed leads at every fleet size (+6.5 to +10 points), significantly at each o
 the same seeds; the 200-chase intervals of neighbouring rows overlap, so the paired test is the one to
 quote. The planner never assigns two units to one junction by construction.
 
-## 9. SUMO replication pilot (30% cameras, 4 units, 20 chases per cell, seeds 10,000+)
+## 9. SUMO replication (30% cameras, 4 units, 143 of 200 planned chases per cell, seeds 10,000+)
 
 Same chase, methods and odd-seed held-out driver as section 6, but the suspect and the units are
 SUMO vehicles in background traffic (normal or peak demand, after a 300 s warm-up). The planner still
-knows only free-flow times; SUMO adds signals, queues and congestion. Run with
-`scripts/sumo_pilot.py --runs 20 --demands normal,peak` (20 min on the M4, 8 workers); table in
-`reports/sumo_pilot.md`, rows in `reports/sumo_pilot.jsonl`.
+knows only free-flow times; SUMO adds signals, queues and congestion. The run is resumable:
+`scripts/sumo_pilot.py --runs 200 --demands normal,peak --minutes 12` adds about 12 minutes of new seeds
+each time. Table in `reports/sumo_pilot.md`, rows in `reports/sumo_pilot.jsonl`. These are interim numbers
+from the first 143 seeds, all eight cells complete for each.
 
-| Demand | B0 chase | B1 checkpoints | B2 plan once | **Proposed** |
-|---|---|---|---|---|
-| normal | 5% (1/20) | 15% (3/20) | 15% (3/20) | **35% (7/20)** |
-| peak | 0% (0/20) | 0% (0/20) | 25% (5/20) | **30% (6/20)** |
+| Demand | B0 chase | B1 checkpoints | B2 plan once | **Proposed** | Proposed vs B2, W / L, p |
+|---|---|---|---|---|---|
+| normal | 9% (13/143) | 12% (17/143) | 25% (36/143) | **27% (38/143)** | 19 / 17, p = 0.87 |
+| peak | 6% (9/143) | 9% (13/143) | 22% (31/143) | **24% (34/143)** | 16 / 13, p = 0.71 |
 
-* 0 of 160 episodes failed. Before the fixes, 2 of the first 6 trial episodes crashed (camera reads
-  arriving before the crime was reported), and units whose stop SUMO refused ("too close to brake")
-  drove on without a target. Now a refused stop parks the unit at its junction from its free-flow
-  arrival time; this happened in 2 of 160 episodes.
-* The ordering matches the own simulator (Proposed > B2 > B1 > B0), at lower rates than section 6
-  (49% at 30% cameras): units are slowed by real traffic the planner does not model.
-* 20 chases per cell gives wide intervals (Proposed normal: 18–57%), so this is a pilot, not a
-  result: the gap to B2 is not significant yet (paired on the same seeds: 4 / 0, p = 0.12 at normal
-  demand; 3 / 2, p = 1 at peak). The full replication needs ~200 chases per cell.
+* **No measurable gain over planning once.** The 20-chase pilot had Proposed at 35% against 15% for B2 in
+  normal traffic (4 / 0, p = 0.12). With 143 chases the gap is 1–2 points and not significant, so the
+  re-planning advantage found in section 6 is not reproduced in SUMO so far.
+* Proposed still beats fixed checkpoints and chasing on the same seeds: 26 / 5 against B1 and 34 / 9
+  against B0 in normal traffic, 29 / 8 and 34 / 9 at peak (p < 0.001 each).
+* On the held-out driver (odd seeds, both demands pooled) Proposed caught 31/142 and B2 37/142
+  (14 / 20, p = 0.39); on the other seeds 41/144 and 30/144 (21 / 10, p = 0.071). Neither is significant.
+* Rates are lower than in section 6 (49% at 30% cameras). A likely cause is that units are slowed by
+  traffic the planner does not model; traffic-aware unit travel times are the next roadmap item.
+* 0 of 1,144 episodes failed. When SUMO refuses a stop ("too close to brake"), the unit is parked at its
+  junction from its free-flow arrival time; this happened in 14 episodes.
+* Two sweeps once wrote to this log at the same time and saved 56 episodes twice. The copies had the same
+  outcomes and were removed; a sweep now locks its log.
 
 ## 10. Two suspects at once (30% cameras, 4 units, 200 paired scenarios, seeds 40,000+)
 
@@ -361,7 +366,8 @@ Each row compares severity-weighted against equal weights on the same 200 seeds.
 
 ## Still to do
 
-Full-size SUMO replication (200 chases per cell, all coverages; pilot in section 9); traffic-aware unit
+The rest of the SUMO replication (143 of 200 chases per cell done at 30% cameras, section 9; other
+coverages not started); traffic-aware unit
 travel times; dashboard + tabletop demo;
 Indian detector fine-tuning on own photos; your own city's map.
 
