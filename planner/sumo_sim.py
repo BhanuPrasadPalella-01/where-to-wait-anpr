@@ -13,12 +13,14 @@ import os
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")
 
+import fcntl
 import json
 import random
 import sys
 import time
 from multiprocessing import Pool
 from pathlib import Path
+from threading import Semaphore
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -294,19 +296,83 @@ def _job(a):
             traci.close()  # the failed episode's connection, or the next episode in this worker hangs on it
         except Exception:
             pass
-        return {"seed": a[0], "coverage": a[1], "method": a[2], "demand": a[3], "error": repr(e)[:300]}
+        return {"seed": a[0], "coverage": a[1], "method": a[2], "demand": a[3], "k": a[4],
+                "error": repr(e)[:300]}
 
 
-def sweep(name, coverages, methods, demands, runs, seed0, workers=8, k=4):
-    jobs = [(s, c, m, d, k, s % 2 == 1) for d in demands for c in coverages for s in range(seed0, seed0 + runs)
-            for m in methods]
-    rows, t0 = [], time.time()
-    with Pool(workers) as pool:
-        for i, r in enumerate(pool.imap_unordered(_job, jobs)):
+def job_key(r: dict) -> tuple:
+    """What makes an episode unique in a log: the same key always gives the same scenario and method."""
+    return r["demand"], r["coverage"], r["method"], r["k"], r["seed"]
+
+
+def read_log(path: Path) -> list[dict]:
+    """Finished episodes of an earlier run. Failed episodes and a line cut short by a kill are left out,
+    so they run again."""
+    rows = []
+    for line in path.read_text().splitlines() if path.exists() else []:
+        try:
+            r = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if "error" not in r:
             rows.append(r)
-            if (i + 1) % max(1, len(jobs) // 25) == 0:
-                print(f"  {i + 1}/{len(jobs)} episodes, {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
-    (ROOT / "reports" / f"{name}.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    return rows
+
+
+def pending_jobs(coverages, methods, demands, seeds, done: set, k=4) -> list[list[tuple]]:
+    """Episodes still to run, one block per seed, so a run cut short has whole seeds in every cell."""
+    blocks = [[(s, c, m, d, k, s % 2 == 1) for d in demands for c in coverages for m in methods
+               if (d, c, m, k, s) not in done] for s in seeds]
+    return [b for b in blocks if b]
+
+
+def feed(blocks, slots, deadline=None):
+    """Yield jobs as workers free up (slots is a semaphore), starting no new seed after the deadline.
+
+    A seed that has started is always finished. Cutting episodes off instead would drop mostly long
+    ones, which are the chases that were not intercepted, and bias every rate upwards.
+    """
+    for block in blocks:
+        for i, job in enumerate(block):
+            slots.acquire()
+            if i == 0 and deadline is not None and time.time() > deadline:
+                return
+            yield job
+
+
+def sweep(name, coverages, methods, demands, runs, seed0, workers=8, k=4, minutes=None):
+    """Run the missing episodes of reports/{name}.jsonl, appending each one as it finishes.
+
+    With `minutes`, no new seed starts after that long; call again to continue (0 runs nothing). Returns all
+    rows in the log plus this run's failures. The log is locked, because two sweeps growing it at the same
+    time would both run, and both save, the same missing episodes."""
+    path = ROOT / "reports" / f"{name}.jsonl"
+    with path.open("a") as log:
+        try:
+            fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released when the file closes
+        except BlockingIOError:
+            raise SystemExit(f"another sweep is already writing {path}")
+        return _grow(path, log, coverages, methods, demands, range(seed0, seed0 + runs), workers, k, minutes)
+
+
+def _grow(path, log, coverages, methods, demands, seeds, workers, k, minutes):
+    rows, t0 = read_log(path), time.time()
+    blocks = pending_jobs(coverages, methods, demands, seeds, {job_key(r) for r in rows}, k)
+    todo = sum(map(len, blocks))
+    print(f"  {len(rows)} episodes in {path.name}, {todo} to run", file=sys.stderr, flush=True)
+    if not todo:
+        return rows
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))  # drops failed and cut-short lines
+    slots = Semaphore(workers)
+    with Pool(workers) as pool:
+        jobs = feed(blocks, slots, t0 + 60 * minutes if minutes is not None else None)
+        for i, r in enumerate(pool.imap_unordered(_job, jobs)):
+            slots.release()
+            rows.append(r)
+            log.write(json.dumps(r) + "\n")
+            log.flush()
+            if (i + 1) % max(1, todo // 25) == 0:
+                print(f"  {i + 1}/{todo} episodes, {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
     return rows
 
 
