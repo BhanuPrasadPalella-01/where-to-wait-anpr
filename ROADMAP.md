@@ -92,6 +92,8 @@ Mark an item `[x]` when it is done and add the date.
 - [ ] **SUMO replication, larger** — the §9 pilot has 20 chases per cell. Make `scripts/sumo_pilot.py`
       resumable (append to the `.jsonl`, skip finished seeds) so the run grows towards ~200 chases per cell
       in chunks under the 15-minute limit; report the running table with intervals at each step.
+      Progress (2026-12-27): resumable, locked sweep done; 143 of 200 chases per cell. Left: repeat
+      `--runs 200 --demands normal,peak --minutes 12` until 200, then update §9 and the README.
 - [ ] **Traffic-aware unit travel times** — SUMO shows units slowed by traffic the planner does not model.
       Add a congestion factor (per road class, or fitted from the SUMO pilot) to unit arrival times in the
       planner; compare interception with and without it in the own simulator and the SUMO pilot; results

@@ -27,6 +27,8 @@ greedy coverage planner. An officer confirms every step; nothing here issues sto
 
 Negative results are reported too: evidence from cameras that did *not* see the car gave no
 measurable gain, and the 30 s re-plan timer from the original design made units thrash.
+The +9.5 points come from this project's own simulator; in SUMO traffic the lead over plan-once is so far
+1–2 points and not significant (143 of 200 planned chases per cell, RESULTS §9).
 
 ## Layout
 
@@ -39,7 +41,7 @@ planner/   roadgraph.py   OSM road graph, own Dijkstra (binary heap) and Yen's K
            multi_sim.py   two suspects at once: severity weights, unit locks, split-fleet baseline
            reconstruct.py route reconstruction between sightings (Yen's K paths, space-time feasibility)
            sumo_graph.py  planner graph from a SUMO network
-           sumo_sim.py    SUMO/TraCI replication with real traffic (pilot: reports/RESULTS.md section 9)
+           sumo_sim.py    SUMO/TraCI replication with real traffic; resumable sweep (reports/RESULTS.md section 9)
 server/    control_room.py (open cases, gate, belief, shared plan, officer approval, alerts, late-sighting replay),
            messages.py (signed, numbered edge messages), officers.py (officer tokens and roles), clocks.py (camera clock offset from heartbeats), db.py (SQLite store), app.py (FastAPI + WebSocket), static/index.html (Leaflet dashboard), static/unit.html (patrol phone)
 edge/      camera_node.py (webcam / phone / video -> YOLO26n -> ByteTrack -> OCR vote -> hotlist -> control room),
@@ -53,7 +55,8 @@ tests/     test_roadgraph.py (vs NetworkX), test_planner.py (gate, belief, greed
            (the same checks on synthetic graphs, always run), test_camera_node.py (OCR vote, read backlog), test_control_room.py (cases, gate, approval,
            camera heartbeat, edge reads; runs on the synthetic grid in synthetic.py, no city map needed),
            test_db.py, test_reconstruct.py, test_control_room_records.py (registry, routes, alerts),
-           test_sumo_stops.py (unit stop placement; TraCI part skips without SUMO), test_messages.py,
+           test_sumo_stops.py (unit stop placement; TraCI part skips without SUMO),
+           test_sumo_resume.py (resuming and locking the SUMO sweep), test_messages.py,
            test_edge_inbox.py, test_replay.py (signing, duplicates, out-of-order replay),
            test_clock_skew.py (clock offset from heartbeats, skewed nodes, forged / replayed send times),
            test_multi_case.py, test_control_room_cases.py, test_multi_sim.py (several suspects),
@@ -307,7 +310,10 @@ runs detector + OCR end to end with the weights in `weights/final/`.
 * Done: severity weights under unit scarcity (1–3 units, crimes within 800 m) — no measurable gain; RESULTS §10a.
 * Done: 95% Wilson intervals and paired McNemar tests on the planner tables (RESULTS §6–10), from the
   saved episode logs by `scripts/result_intervals.py`; full table in `reports/intervals.md`.
-* Next: see [`ROADMAP.md`](ROADMAP.md) — a larger, resumable SUMO replication.
+* In progress: larger SUMO replication, resumable in chunks, 143 of 200 chases per cell. So far the planner
+  beats checkpoints and chasing but shows no measurable gain over planning once (27% vs 25% normal,
+  24% vs 22% peak); RESULTS §9.
+* Next: see [`ROADMAP.md`](ROADMAP.md) — finish that replication, then traffic-aware unit travel times.
 
 ## Data and ethics
 
